@@ -1,5 +1,5 @@
 import type { NextRequest } from "next/server";
-import { MAX_BODY_BYTES, backendPath, upstreamError } from "@/lib/bff";
+import { backendPath, bodyRules, upstreamError } from "@/lib/bff";
 import { backendFetch } from "@/lib/backend";
 import { isSameOrigin } from "@/lib/origin";
 import { SESSION_COOKIE, isValidSessionToken } from "@/lib/session";
@@ -22,17 +22,21 @@ async function handle(request: NextRequest, { params }: Context): Promise<Respon
   const target = backendPath((await params).path, request.nextUrl.search);
   if (!target) return reject(404, "not_found", "unknown route");
 
+  const rules = bodyRules(target.split("?")[0] ?? "");
   let body: ArrayBuffer | undefined;
   if (request.method !== "GET") {
+    const declared = Number(request.headers.get("content-length") ?? "0");
+    if (declared > rules.maxBytes) return reject(413, "validation_failed", "body too large");
     body = await request.arrayBuffer();
-    if (body.byteLength > MAX_BODY_BYTES) return reject(413, "validation_failed", "body too large");
+    if (body.byteLength > rules.maxBytes) return reject(413, "validation_failed", "body too large");
   }
 
   try {
     const upstream = await backendFetch(target, {
       method: request.method,
       // Only what the API needs. Cookies and the rest of the browser headers stay here.
-      headers: body?.byteLength ? { "Content-Type": "application/json" } : {},
+      // The Content-Type is chosen by path, never copied from the browser.
+      headers: body?.byteLength ? { "Content-Type": rules.contentType } : {},
       body: body?.byteLength ? body : undefined,
     });
     return new Response(upstream.body, {

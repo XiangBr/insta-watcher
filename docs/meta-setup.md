@@ -31,34 +31,49 @@ Os valores que você vai colar na Meta aparecem com:
 4. **Portfólio empresarial** (Business portfolio): "Ainda não quero conectar" serve.
 5. Confirme e crie. O app nasce em **Desenvolvimento** (Development). Fica assim até o passo 8.
 
-## 3. Os dois segredos do app
+## 3. Os dois segredos e o ID do app
 
 O insta-watcher confere a assinatura de cada webhook com o segredo do app. A Meta mostra dois segredos diferentes e a documentação não deixa claro qual assina, então o sistema aceita qualquer um dos dois e precisa de ambos.
 
 1. **Configurações do app › Básico** (App settings › Basic) › **Chave secreta do app** (App secret) › Mostrar. Esse é o `META_APP_SECRET`.
 2. **Casos de uso** (Use cases) › Instagram › **Personalizar** (Customize) › **Configuração da API com login do Instagram** (API setup with Instagram login). Na seção do app do Instagram, **Chave secreta do app do Instagram** (Instagram app secret). Esse é o `INSTAGRAM_APP_SECRET`.
-3. No seu terminal (não cole os segredos em chat, email ou issue):
+3. Na mesma seção, o **ID do app do Instagram** (Instagram app ID), só números. Esse é o `INSTAGRAM_APP_ID`. Não é segredo, mas é ele que liga o botão "Conectar com o Instagram" do painel (passo 5).
+4. No seu terminal (não cole os segredos em chat, email ou issue):
 
    ```sh
    ./scripts/setup.sh
    ```
 
-   Ele pede os dois sem mostrar na tela, guarda no `.env` e sobe a API.
+   Ele pede os dois segredos sem mostrar na tela, pede o ID, guarda no `.env` e sobe a API.
 
 ## 4. Permissões
 
-Na mesma página de configuração da API com login do Instagram, confira que o caso de uso tem estas permissões (Permissions). As três primeiras são obrigatórias:
+Na mesma página de configuração da API com login do Instagram, confira que o caso de uso tem estas permissões (Permissions). Adicione as cinco: o botão "Conectar com o Instagram" pede todas, e a Meta recusa o login se faltar uma no app.
 
 | Permissão | Para quê |
 |---|---|
 | `instagram_business_basic` | Ler o perfil e os posts |
 | `instagram_business_manage_comments` | Receber comentários e responder em público |
 | `instagram_business_manage_messages` | Mandar DMs, receber mensagens, botões e o Chat |
-| `instagram_business_manage_insights` | Opcional. Página de insights: alcance, visualizações, público, seguidores online |
+| `instagram_business_manage_insights` | Página de insights: alcance, visualizações, público, seguidores online |
+| `instagram_business_content_publish` | Agenda: publicar os posts agendados |
 
 Se faltar alguma, adicione em **Permissões e recursos** (Permissions and features) do caso de uso. Em Standard Access elas valem para contas com função no app, que é o caso da sua.
 
-## 5. Ligar a sua conta e gerar o token
+## 5. Ligar a sua conta
+
+### Pelo botão do painel (recomendado)
+
+1. Na configuração da API com login do Instagram, seção **Configurar o login comercial do Instagram** (Set up Instagram business login) › **Configurações do login comercial** (Business login settings) › **URIs de redirecionamento do OAuth** (OAuth redirect URIs). Cole a URL de retorno: `https://SEU_ENDERECO/api/instagram/callback` (o `--show` imprime pronta, e o painel mostra em Configurações com um botão de copiar). Salve. Ela precisa ser **idêntica**, sem barra no fim.
+2. Enquanto o app está em Desenvolvimento, a conta precisa ter função no app: **Funções do app › Funções › Testadores do Instagram** (App roles › Instagram Testers) › adicione o @ e aceite o convite no app do Instagram (Configurações e atividade › Apps e sites › Convites de testador). Sem isso, o login responde "Insufficient Developer Role".
+3. No painel do insta-watcher, **Configurações › Conectar com o Instagram**. Entre com a conta **profissional** e autorize as permissões. O Instagram devolve você ao painel com a conta conectada: o token de 60 dias fica guardado criptografado, renova sozinho, e a conta já sai inscrita nos webhooks (o passo 7 fica feito).
+4. Se a volta der erro, a mensagem no painel diz o motivo. O mais comum é a URL de retorno diferente da cadastrada (http em vez de https, outro endereço, barra no fim) ou o túnel rápido que mudou de endereço.
+
+Para trocar o token depois (permissão nova, token recusado), é só clicar em **Conectar de novo** com a mesma conta.
+
+### Colando o token (alternativa)
+
+Para quem não preencheu o `INSTAGRAM_APP_ID`, ou prefere não usar o botão:
 
 1. Ainda na configuração da API com login do Instagram, seção **Gerar tokens de acesso** (Generate access tokens) › **Adicionar conta** (Add account).
 2. Entre com a conta profissional do Instagram e autorize as permissões do passo 4.
@@ -86,7 +101,7 @@ Na configuração da API com login do Instagram, seção **Configurar webhooks**
 
 ## 7. Inscrever a conta no app
 
-O webhook verificado ainda não basta: a conta precisa ser inscrita no app. Sem isso, a Meta não manda nada.
+O webhook verificado ainda não basta: a conta precisa ser inscrita no app. Sem isso, a Meta não manda nada. Quem conectou pelo botão (passo 5) já está inscrito: só refaça se mudar os campos do passo 6.
 
 ```sh
 ./scripts/iw subscribe
@@ -124,6 +139,7 @@ Para o Chat: da segunda conta, mande uma mensagem no direct. Ela aparece em **Ch
 
 | Sintoma | Causa provável |
 |---|---|
+| Login pelo botão volta com "A Meta recusou o login" | URL de retorno não cadastrada ou diferente (passo 5), ou a permissão `instagram_business_manage_insights` não está no caso de uso (passo 4): o botão pede as cinco |
 | "Insufficient Developer Role" | A conta não está como testadora, ou o convite não foi aceito no app do Instagram (passo 5.3) |
 | Verificação do webhook falha | Token de verificação diferente do `.env`, instalação fora do ar, ou endereço sem HTTPS válido. Abra `https://SEU_ENDERECO/health` no navegador |
 | 401 em todo webhook (Diagnóstico ou `docker compose logs api`) | Segredo do app errado no `.env`. Confira os dois do passo 3 e rode `./scripts/setup.sh` de novo |

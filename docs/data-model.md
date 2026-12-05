@@ -363,6 +363,14 @@ O que o Chat ainda vai mandar, ou já tentou.
 | error | TEXT NULL | motivo de falha ou cancelamento |
 | created_at, updated_at | TIMESTAMP | `created_at` é quando o envio foi decidido (o acompanhamento compara com a última mensagem da pessoa) |
 
+### scheduled_post
+
+Post da Agenda. `kind` (`IMAGE`, `CAROUSEL`), `caption`, `scheduled_at`, `status` (`SCHEDULED`, `PUBLISHING`, `PUBLISHED`, `FAILED`, `MISSED`, `UNCONFIRMED`), `attempts`, `locked_until` (posse do loop ou próxima tentativa), `container_id`, `publish_started_at` (gravado antes de `media_publish`), `ig_media_id`, `permalink`, `published_at`, `error`. Índice em `(status, scheduled_at)`.
+
+### media_asset
+
+Imagem enviada para a Agenda. `post_id` (nulo enquanto não entra num post), `position` no carrossel, `public_token` (nome do arquivo em `MEDIA_DIR` e da URL pública), `content_type`, `size_bytes`, `width`, `height`, `public_until` (fim da janela em que a Meta pode baixar).
+
 ## Retenção
 
 Texto de comentário e nome de usuário são dados pessoais. A manutenção aplica:
@@ -379,6 +387,7 @@ Texto de comentário e nome de usuário são dados pessoais. A manutenção apli
 | `chat_outbox` | 90 dias, exceto o que ainda está pendente | `RETENTION_DELIVERY_DAYS` |
 | `competitor_post` | os 50 mais recentes por perfil; tudo sai ao remover o perfil | fixo |
 | `competitor_report` | os 20 mais recentes | fixo |
+| `media_asset` e o arquivo | 24 h sem post; 7 dias depois de publicado | fixo |
 
 Os dados de concorrentes são públicos e de perfis profissionais, não de quem interage com a conta. Mesmo assim saem por completo quando o perfil é removido do painel.
 

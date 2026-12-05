@@ -570,3 +570,66 @@ class ChatOutbox(Base):
     error: Mapped[str | None] = mapped_column(Text)
     created_at: Mapped[datetime] = mapped_column(UTCDateTime(), default=utcnow)
     updated_at: Mapped[datetime] = mapped_column(UTCDateTime(), default=utcnow, onupdate=utcnow)
+
+
+class PostKind(StrEnum):
+    IMAGE = "IMAGE"
+    CAROUSEL = "CAROUSEL"
+
+
+class PostStatus(StrEnum):
+    SCHEDULED = "SCHEDULED"
+    PUBLISHING = "PUBLISHING"
+    PUBLISHED = "PUBLISHED"
+    FAILED = "FAILED"
+    # The scheduled time passed while the instance was down: waits for the owner.
+    MISSED = "MISSED"
+    # media_publish may have run: never retried automatically (a duplicate post is worse).
+    UNCONFIRMED = "UNCONFIRMED"
+
+
+class ScheduledPost(Base):
+    """A post to publish at a set time. Instagram's API has no scheduling of its own: the
+    publisher loop creates the container and publishes it when scheduled_at comes."""
+
+    __tablename__ = "scheduled_post"
+    __table_args__ = (Index("ix_scheduled_post_status_at", "status", "scheduled_at"),)
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    kind: Mapped[str] = mapped_column(String(16))
+    caption: Mapped[str] = mapped_column(Text, default="")
+    scheduled_at: Mapped[datetime] = mapped_column(UTCDateTime(), index=True)
+    status: Mapped[str] = mapped_column(String(16), default=PostStatus.SCHEDULED)
+    attempts: Mapped[int] = mapped_column(Integer, default=0)
+    locked_until: Mapped[datetime | None] = mapped_column(UTCDateTime())
+    # Containers are harmless to create again; only media_publish makes the post appear.
+    container_id: Mapped[str | None] = mapped_column(String(64))
+    publish_started_at: Mapped[datetime | None] = mapped_column(UTCDateTime())
+    ig_media_id: Mapped[str | None] = mapped_column(String(64))
+    permalink: Mapped[str | None] = mapped_column(String(2048))
+    published_at: Mapped[datetime | None] = mapped_column(UTCDateTime())
+    error: Mapped[str | None] = mapped_column(Text)
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime(), default=utcnow)
+    updated_at: Mapped[datetime] = mapped_column(UTCDateTime(), default=utcnow, onupdate=utcnow)
+
+
+class MediaAsset(Base):
+    """An uploaded file, stored on the data volume. Reachable from outside only through
+    /media/<public_token> and only while public_until is in the future (Meta downloads it
+    during publishing); the dashboard reads it through the admin API."""
+
+    __tablename__ = "media_asset"
+    __table_args__ = (Index("ix_media_asset_post", "post_id", "position"),)
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    post_id: Mapped[int | None] = mapped_column(
+        ForeignKey("scheduled_post.id", ondelete="SET NULL")
+    )
+    position: Mapped[int] = mapped_column(Integer, default=0)
+    public_token: Mapped[str] = mapped_column(String(64), unique=True)
+    content_type: Mapped[str] = mapped_column(String(32))
+    size_bytes: Mapped[int] = mapped_column(Integer)
+    width: Mapped[int] = mapped_column(Integer)
+    height: Mapped[int] = mapped_column(Integer)
+    public_until: Mapped[datetime | None] = mapped_column(UTCDateTime())
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime(), default=utcnow)

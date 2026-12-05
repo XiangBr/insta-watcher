@@ -3,6 +3,7 @@
 import asyncio
 from datetime import datetime, timedelta
 from typing import Annotated
+from urllib.parse import urlencode
 
 from fastapi import APIRouter, Body, Depends, Header, HTTPException, Query, Request, Response
 from pydantic import ValidationError
@@ -11,6 +12,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app import login_throttle
 from app.api_models import (
+    OAUTH_CALLBACK_PATH,
     AccountOut,
     CampaignOut,
     CampaignPatch,
@@ -22,6 +24,10 @@ from app.api_models import (
     LimitsOut,
     MatchTestIn,
     MatchTestOut,
+    OAuthExchangeIn,
+    OAuthInfoOut,
+    OAuthStartIn,
+    OAuthStartOut,
     OpsEventOut,
     PostOut,
     ReconcileOut,
@@ -50,7 +56,12 @@ from app.campaigns import (
 from app.db import utcnow
 from app.errors import ApiError, invalid
 from app.matching import KeywordMatcher
-from app.meta.client import SUBSCRIBED_FIELDS, MetaClient
+from app.meta.client import (
+    OAUTH_AUTHORIZE_URL,
+    OAUTH_SCOPES,
+    SUBSCRIBED_FIELDS,
+    MetaClient,
+)
 from app.meta.errors import MetaError
 from app.meta.limits import BUTTON_TITLE_MAX_CHARS, MESSAGE_TEXT_MAX_CHARS
 from app.meta.signature import tokens_equal
@@ -159,23 +170,106 @@ async def put_token(
     return account
 
 
+async def _subscribe_account(sf: SessionFactory, meta: MetaClient, token: str) -> None:
+    await meta.subscribe(token, SUBSCRIBED_FIELDS)
+    async with sf() as session, session.begin():
+        account = await session.get(Account, 1)
+        if account is not None:
+            account.webhook_subscribed_at = utcnow()
+            record(session, OpsSource.WEBHOOK, OpsLevel.INFO, "webhook fields subscribed")
+
+
 @router.post("/account/subscribe")
 async def subscribe(
     settings: SettingsDep, session_factory: SessionFactoryDep, meta: MetaDep
 ) -> AccountOut:
     token = await _stored_token(session_factory, settings)
     try:
-        await meta.subscribe(token, SUBSCRIBED_FIELDS)
+        await _subscribe_account(session_factory, meta, token)
     except MetaError as exc:
         raise ApiError(502, f"subscribe failed: {exc}") from None
-    async with session_factory() as session, session.begin():
-        account = await session.get(Account, 1)
-        if account is not None:
-            account.webhook_subscribed_at = utcnow()
-            record(session, OpsSource.WEBHOOK, OpsLevel.INFO, "webhook fields subscribed")
     out = await _account_out(session_factory)
     assert out is not None  # noqa: S101
     return out
+
+
+# ---- Instagram Login (OAuth) -------------------------------------------------------------
+# The dashboard owns the browser side (state cookie, redirects). The API builds the authorize
+# URL and does the exchange, because only it holds the Instagram app secret.
+
+
+@router.get("/account/oauth")
+async def oauth_info(settings: SettingsDep) -> OAuthInfoOut:
+    return OAuthInfoOut(
+        available=settings.instagram_app_id is not None,
+        callback_path=OAUTH_CALLBACK_PATH,
+        scopes=list(OAUTH_SCOPES),
+    )
+
+
+def _app_id(settings: SettingsDep) -> str:
+    if settings.instagram_app_id is None:
+        raise ApiError(409, "INSTAGRAM_APP_ID is not set: paste the token instead")
+    return settings.instagram_app_id
+
+
+@router.post("/account/oauth/start")
+async def oauth_start(body: OAuthStartIn, settings: SettingsDep) -> OAuthStartOut:
+    query = urlencode(
+        {
+            "client_id": _app_id(settings),
+            "redirect_uri": body.redirect_uri,
+            "response_type": "code",
+            "scope": ",".join(OAUTH_SCOPES),
+            "state": body.state,
+            # Always show the login, so the owner picks the professional account on purpose
+            # instead of whatever account the browser happens to be logged into.
+            "force_reauth": "true",
+        }
+    )
+    return OAuthStartOut(authorize_url=f"{OAUTH_AUTHORIZE_URL}?{query}")
+
+
+@router.post("/account/oauth/exchange")
+async def oauth_exchange(
+    body: OAuthExchangeIn,
+    settings: SettingsDep,
+    session_factory: SessionFactoryDep,
+    meta: MetaDep,
+) -> AccountOut:
+    app_id = _app_id(settings)
+    secret = settings.instagram_app_secret.get_secret_value()
+    try:
+        short = await meta.exchange_code(
+            app_id, secret, body.redirect_uri, body.code.get_secret_value()
+        )
+        long_lived = await meta.exchange_long_lived(secret, short)
+        await set_account_token(
+            session_factory,
+            settings,
+            meta,
+            long_lived.access_token,
+            expires_in_seconds=long_lived.expires_in_seconds,
+        )
+    except MetaError as exc:
+        raise ApiError(422, f"Meta refused the login: {exc}") from None
+    except DifferentAccountError as exc:
+        raise ApiError(409, str(exc)) from None
+    # One click does what used to be two steps: subscribe the account right away. A failure
+    # here is not fatal (the token is stored); the dashboard shows the subscribe button.
+    try:
+        await _subscribe_account(session_factory, meta, long_lived.access_token)
+    except MetaError as exc:
+        async with session_factory() as session, session.begin():
+            record(
+                session,
+                OpsSource.WEBHOOK,
+                OpsLevel.ERROR,
+                f"subscribe after login failed: {exc}",
+            )
+    account = await _account_out(session_factory)
+    assert account is not None  # noqa: S101
+    return account
 
 
 async def _set_paused(sf: SessionFactory, paused: bool) -> AccountOut:

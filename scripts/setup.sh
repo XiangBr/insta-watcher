@@ -8,7 +8,7 @@
 #
 # For coding agents and CI: --yes never prompts and reads the answers from the environment
 # (IW_MODE, IW_DOMAIN, IW_LEGAL_EMAIL, IW_ADMIN_PASSWORD, META_APP_SECRET,
-# INSTAGRAM_APP_SECRET, APIFY_TOKEN, OPENROUTER_API_KEY, CLOUDFLARE_TUNNEL_TOKEN,
+# INSTAGRAM_APP_SECRET, INSTAGRAM_APP_ID, APIFY_TOKEN, OPENROUTER_API_KEY, CLOUDFLARE_TUNNEL_TOKEN,
 # IW_PROXY_PORT). Secrets are never printed, except the webhook verify token, which has to
 # be pasted in the Meta app.
 #
@@ -94,7 +94,7 @@ quote() {
 }
 
 ORDER="COMPOSE_PROFILES SITE_ADDRESS HTTP_BIND HTTPS_BIND PUBLIC_URL ADMIN_API_HANDLER
-CLOUDFLARE_TUNNEL_TOKEN META_APP_SECRET INSTAGRAM_APP_SECRET WEBHOOK_VERIFY_TOKEN
+CLOUDFLARE_TUNNEL_TOKEN META_APP_SECRET INSTAGRAM_APP_ID INSTAGRAM_APP_SECRET WEBHOOK_VERIFY_TOKEN
 META_GRAPH_API_VERSION LEGAL_CONTACT_EMAIL ENCRYPTION_KEY API_ADMIN_TOKEN CLICK_HASH_SALT
 SESSION_SECRET ADMIN_PASSWORD_HASH APIFY_TOKEN OPENROUTER_API_KEY INSIGHTS_UTC_OFFSET_MINUTES"
 
@@ -157,6 +157,13 @@ panel_url() {
   if [ -n "$public" ]; then say "$public"; else say "http://localhost:${bind##*:}"; fi
 }
 
+login_redirect_url() {
+  case "$(env_get COMPOSE_PROFILES)" in
+    *web*) say "$(panel_url)/api/instagram/callback" ;;
+    *) say "https://SEU_PROJETO.vercel.app/api/instagram/callback" ;;
+  esac
+}
+
 show_summary() {
   local public
   public="$(env_get PUBLIC_URL)"
@@ -177,16 +184,31 @@ No app da Meta (passo a passo em docs/meta-setup.md):
   Termos de serviço:           $public/terms
   Exclusão de dados:           $public/data-deletion
   Campos do webhook:           comments, messages, messaging_postbacks
+  URL de retorno do login:     $(login_redirect_url)
+                               (Business login settings > OAuth redirect URIs)
+EOF
+  if [ -n "$(env_get INSTAGRAM_APP_ID)" ]; then
+    cat <<EOF
 
-Depois de gerar o token do Instagram no app da Meta:
+Para ligar a sua conta: no painel, Configurações > Conectar com o Instagram.
+Entre com a conta profissional, autorize e volte: o token é guardado e os webhooks
+são inscritos sozinhos. Depois: ./scripts/iw doctor confere tudo.
+EOF
+  else
+    cat <<EOF
+
+Para ligar a sua conta, gere o token no app da Meta e depois:
   ./scripts/iw set-token     cola o token (sem eco) e guarda criptografado
   ./scripts/iw subscribe     inscreve a conta nos webhooks
   ./scripts/iw doctor        confere tudo e diz o que falta
+(Com o INSTAGRAM_APP_ID no .env, o painel ganha o botão "Conectar com o Instagram".)
 EOF
+  fi
   if [[ "$public" == *trycloudflare.com ]]; then
     say ""
     say "Atenção: o endereço do túnel rápido muda quando o container do túnel reinicia."
-    say "Aí é preciso rodar ./scripts/setup.sh --mode tunnel de novo e atualizar o app da Meta."
+    say "Aí é preciso rodar ./scripts/setup.sh --mode tunnel de novo e atualizar o app da Meta"
+    say "(webhook, páginas legais e URL de retorno do login)."
   fi
 }
 
@@ -315,6 +337,16 @@ for key in META_APP_SECRET INSTAGRAM_APP_SECRET; do
   fi
   env_set "$key" "$value"
 done
+app_id="${INSTAGRAM_APP_ID:-$(env_get INSTAGRAM_APP_ID)}"
+if [ -z "$app_id" ] && [ "$ASSUME_YES" = 0 ]; then
+  ask app_id "ID do app do Instagram (ao lado da chave secreta do app do Instagram; liga o botão Conectar, Enter pula)" ""
+fi
+app_id="${app_id//[[:space:]]/}"
+if [ -n "$app_id" ] && ! [[ "$app_id" =~ ^[0-9]{5,25}$ ]]; then
+  say "aviso: INSTAGRAM_APP_ID deve ter só números. Ficou em branco; preencha depois."
+  app_id=""
+fi
+env_set INSTAGRAM_APP_ID "$app_id"
 [ -n "$(env_get WEBHOOK_VERIFY_TOKEN)" ] || env_set WEBHOOK_VERIFY_TOKEN "$(random_hex 24)"
 [ -n "$(env_get META_GRAPH_API_VERSION)" ] || env_set META_GRAPH_API_VERSION "v25.0"
 

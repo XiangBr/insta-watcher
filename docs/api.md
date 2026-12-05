@@ -9,6 +9,7 @@ Base: o endereço público da instalação (`PUBLIC_URL`). As rotas públicas pa
 | `GET /webhook` | Desafio da Meta. Responde o `hub.challenge` se `hub.verify_token` for válido, senão 403 |
 | `POST /webhook` | Recebe eventos. Valida `X-Hub-Signature-256` sobre o corpo bruto. 200 depois de gravar, 401 se a assinatura falhar, 400 se o JSON for inválido, 413 acima de `WEBHOOK_MAX_BODY_BYTES` |
 | `GET /health` | `{"status":"ok"}` ou 503. Não expõe versão, contagens nem detalhes |
+| `GET /media/{token}.jpg` | Imagem de um post da Agenda, para a Meta baixar. Só responde enquanto o post está sendo publicado (janela de 1 h) e só pelo token aleatório do arquivo. Fora disso, 404 |
 | `GET /privacy`, `GET /terms`, `GET /data-deletion` | Páginas exigidas pela Meta para o modo Live. HTML estático, sem script. Contato vem de `LEGAL_CONTACT_EMAIL`. Sem ele, 404 |
 
 As páginas de privacidade, termos e exclusão de dados são servidas pela API, porque a Meta exige as três para publicar o app e elas precisam funcionar mesmo com o painel fora do ar. São um modelo: adapte o texto à sua situação.
@@ -24,6 +25,9 @@ Todas exigem `Authorization: Bearer <API_ADMIN_TOKEN>`. Quem chama é o servidor
 | `GET /status` | Fila por estado, última entrega de webhook, eventos pendentes, uso da janela de rate limit (x de 750), dias até o token expirar, estado da conta, erros não resolvidos |
 | `GET /account` | Dados da conta, ou `null` antes do primeiro token. Nunca devolve o token |
 | `PUT /account/token` | `{"token": "..."}`. Valida o token com a Meta (`/me`), guarda criptografado e atualiza a expiração. Responde 422 se a Meta recusar e 409 se o token for de outra conta |
+| `GET /account/oauth` | `{available, callback_path, scopes}`. `available` é falso sem `INSTAGRAM_APP_ID` |
+| `POST /account/oauth/start` | `{"redirect_uri", "state"}` → `{"authorize_url"}` do login do Instagram. O painel guarda o `state` num cookie. 409 sem `INSTAGRAM_APP_ID` |
+| `POST /account/oauth/exchange` | `{"redirect_uri", "code"}`. Troca o código por token curto e depois longo (60 dias), valida com `/me`, guarda como o `PUT /account/token` e já inscreve os webhooks (falha na inscrição vira evento operacional, não erro). 422 se a Meta recusar, 409 se for outra conta |
 | `POST /account/subscribe` | Assina o app aos campos de webhook (`comments`, `messages`) e grava `webhook_subscribed_at` |
 | `POST /account/pause` e `/resume` | Interruptor geral de envio. Depois do resume, os jobs parados saem em até 5 minutos |
 | `GET /posts?limit=12` | Mídias recentes para o seletor de post (até 50), com miniatura. Sem cursor por enquanto |
@@ -77,6 +81,21 @@ Leem as tabelas `competitor*` (`docs/architecture.md`, seção Concorrência). A
 | `POST /competitors/scan` | 202. Coleta todos os perfis de novo agora e classifica o que for novo (`{"started": false}` se já houver uma rodando). 409 sem `APIFY_TOKEN` |
 | `GET /competitors/report` | `enabled`, `running` e o relatório mais recente (ou `null`) |
 | `POST /competitors/report` | 202. Começa um relatório com `COMPETITORS_REPORT_MODEL`. 409 sem `OPENROUTER_API_KEY` ou sem nenhum concorrente coletado |
+
+### Agenda
+
+Quem publica é o loop `publisher` (`docs/architecture.md`, seção Agenda); as rotas só gravam e acordam o loop.
+
+| Rota | Função |
+|---|---|
+| `POST /schedule/media` | Corpo = o JPEG bruto (`Content-Type: image/jpeg`, até 8 MB). Confere marcadores, tamanho (320 px de largura no mínimo) e proporção (4:5 a 1,91:1), tira EXIF, XMP e IPTC e guarda em `MEDIA_DIR`. 415 com outro tipo, 413 acima de 8 MB, 422 com o motivo |
+| `GET /schedule/media/{id}/file` | A imagem, para o painel |
+| `GET /schedule/posts?start=&end=` | Posts agendados e publicados no intervalo (até 62 dias, datas com fuso), os posts do perfil que não vieram da Agenda (cache de insights) e `can_publish` (há `PUBLIC_URL`) |
+| `POST /schedule/posts` | Cria: `kind` (`IMAGE` ou `CAROUSEL`), `caption` (até 2.200 caracteres, 30 hashtags, 20 menções), `scheduled_at` (com fuso; até 5 min no passado vale como "agora") e `media_ids` na ordem |
+| `PATCH /schedule/posts/{id}` | Edita ou move. Só `SCHEDULED`, `FAILED` e `MISSED`; volta para `SCHEDULED` e zera as tentativas. 409 nos outros estados |
+| `DELETE /schedule/posts/{id}` | Tira da agenda. Não mexe no Instagram. 409 durante a publicação |
+| `POST /schedule/posts/{id}/publish-now` | Publica já. Num post `UNCONFIRMED` exige `accept_duplicate_risk: true` |
+| `POST /schedule/posts/{id}/verify` | Para `UNCONFIRMED`: procura entre os 10 últimos posts do perfil um com a mesma legenda, publicado depois da tentativa. Achou: vira `PUBLISHED` |
 
 ### Chat
 

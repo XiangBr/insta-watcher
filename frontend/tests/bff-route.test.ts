@@ -1,7 +1,7 @@
 import { NextRequest } from "next/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { GET, POST } from "@/app/api/bff/[...path]/route";
-import { MAX_BODY_BYTES } from "@/lib/bff";
+import { MAX_BODY_BYTES, UPLOAD_MAX_BYTES } from "@/lib/bff";
 import { SESSION_COOKIE, createSessionToken } from "@/lib/session";
 import { API_TOKEN, setupTestEnv } from "./setup";
 
@@ -126,5 +126,31 @@ describe("BFF route", () => {
     const response = await call(GET, "api/v1/status");
     expect(response.status).toBe(502);
     expect(await response.text()).not.toContain(API_TOKEN);
+  });
+
+  it("lets only the image upload through above 1 MB, sent upstream as JPEG", async () => {
+    const big = new Uint8Array(MAX_BODY_BYTES + 10);
+    const upload = await call(POST, "api/v1/schedule/media", {
+      method: "POST",
+      headers: { origin: `https://${HOST}`, "content-type": "text/html" },
+      body: big,
+    });
+    expect(upload.status).toBe(200);
+    const init = fetchMock.mock.calls[0]![1] as RequestInit;
+    expect(new Headers(init.headers).get("content-type")).toBe("image/jpeg");
+
+    const other = await call(POST, "api/v1/campaigns", {
+      method: "POST",
+      headers: sameOrigin,
+      body: big,
+    });
+    expect(other.status).toBe(413);
+
+    const huge = await call(POST, "api/v1/schedule/media", {
+      method: "POST",
+      headers: { origin: `https://${HOST}`, "content-type": "image/jpeg" },
+      body: new Uint8Array(UPLOAD_MAX_BYTES + 1),
+    });
+    expect(huge.status).toBe(413);
   });
 });

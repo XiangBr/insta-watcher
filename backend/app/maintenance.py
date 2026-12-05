@@ -22,6 +22,7 @@ from app.models import (
     PostbackReceipt,
     WebhookEvent,
 )
+from app.publisher import prune_media
 from app.ratelimit import prune_send_events
 from app.tokens import refresh_token_if_due
 
@@ -147,3 +148,4 @@ async def run_maintenance(
     await prune_send_events(session_factory)
     await prune_login_attempts(session_factory)
     await refresh_token_if_due(session_factory, settings, meta)
+    await prune_media(session_factory, settings)

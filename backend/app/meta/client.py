@@ -11,6 +11,20 @@ import httpx
 from app.meta.errors import AmbiguousFailure, NotSent, classify_error_response
 
 GRAPH_HOST = "https://graph.instagram.com"
+# Instagram Login (OAuth). The authorize page is opened by the browser; the code is exchanged
+# here, server side, because the exchange carries the Instagram app secret.
+OAUTH_AUTHORIZE_URL = "https://www.instagram.com/oauth/authorize"
+OAUTH_TOKEN_URL = "https://api.instagram.com/oauth/access_token"  # noqa: S105 (URL, not a secret)
+# instagram_business_basic is required by Meta. Insights is optional for the app but asked
+# here so the insights page works; an app without it in its use case fails the authorize page,
+# and the docs say to add it (docs/meta-setup.md).
+OAUTH_SCOPES = (
+    "instagram_business_basic",
+    "instagram_business_manage_comments",
+    "instagram_business_manage_messages",
+    "instagram_business_manage_insights",
+    "instagram_business_content_publish",
+)
 # Webhook fields the account is subscribed to. messaging_postbacks carries the tap on a
 # postback button (the follow gate), and is delivered only if both the app and the account
 # are subscribed to it.
@@ -168,6 +182,50 @@ class MetaClient:
         has_next = bool(body.get("paging", {}).get("next"))
         return list(body.get("data", [])), (cursor if has_next else None)
 
+    # ---- content publishing ------------------------------------------------------------
+    # Two steps: a container (Meta downloads the media from a public URL), then media_publish.
+    # Only media_publish makes the post appear, so only it is treated as a send.
+
+    async def create_container(self, token: str, fields: dict[str, str]) -> str:
+        body = await self._request("POST", "me/media", token, json=fields)
+        container_id = body.get("id")
+        if not isinstance(container_id, str) or not container_id:
+            raise AmbiguousFailure("2xx response without container id")
+        return container_id
+
+    async def container_status(self, token: str, container_id: str) -> tuple[str, str]:
+        """(status_code, status): FINISHED, IN_PROGRESS, ERROR, EXPIRED or PUBLISHED."""
+        body = await self._request(
+            "GET", container_id, token, params={"fields": "status_code,status"}
+        )
+        return str(body.get("status_code") or ""), str(body.get("status") or "")
+
+    async def publish_container(self, token: str, container_id: str) -> str:
+        body = await self._request(
+            "POST", "me/media_publish", token, json={"creation_id": container_id}
+        )
+        media_id = body.get("id")
+        if not isinstance(media_id, str) or not media_id:
+            raise AmbiguousFailure("2xx response without media id")
+        return media_id
+
+    async def publishing_limit(self, token: str) -> tuple[int, int] | None:
+        """(posts published in the last 24 h, quota). None if Meta does not say."""
+        body = await self._request(
+            "GET",
+            "me/content_publishing_limit",
+            token,
+            params={"fields": "quota_usage,config"},
+        )
+        data = body.get("data")
+        row = data[0] if isinstance(data, list) and data else body
+        usage = row.get("quota_usage") if isinstance(row, dict) else None
+        config = row.get("config") if isinstance(row, dict) else None
+        total = config.get("quota_total") if isinstance(config, dict) else None
+        if isinstance(usage, int) and isinstance(total, int):
+            return usage, total
+        return None
+
     async def get(self, token: str, path: str, params: dict[str, str]) -> dict[str, Any]:
         """Read-only GET for the insights sync, which builds its own fields and metrics."""
         return await self._request("GET", path, token, params=params)
@@ -187,6 +245,63 @@ class MetaClient:
         return await self._request(
             "POST", "me/subscribed_apps", token, params={"subscribed_fields": fields}
         )
+
+    async def exchange_code(
+        self, app_id: str, app_secret: str, redirect_uri: str, code: str
+    ) -> str:
+        """Authorization code -> short-lived token (valid 1 h). The code works once, for 1 h."""
+        try:
+            response = await self._http.post(
+                OAUTH_TOKEN_URL,
+                data={
+                    "client_id": app_id,
+                    "client_secret": app_secret,
+                    "grant_type": "authorization_code",
+                    "redirect_uri": redirect_uri,
+                    "code": code,
+                },
+                timeout=DEFAULT_TIMEOUT,
+            )
+        except (httpx.ConnectError, httpx.ConnectTimeout, httpx.PoolTimeout) as exc:
+            raise NotSent(f"connection failed: {type(exc).__name__}") from None
+        except httpx.HTTPError as exc:
+            raise AmbiguousFailure(f"transport error after send: {type(exc).__name__}") from None
+        try:
+            body: Any = response.json()
+        except ValueError:
+            body = None
+        if not response.is_success:
+            # This host answers {"error_type", "code", "error_message"}, not the Graph envelope.
+            if isinstance(body, dict) and "error_message" in body and "error" not in body:
+                body = {"error": {"message": body.get("error_message"), "code": body.get("code")}}
+            raise classify_error_response(response.status_code, body)
+        # Meta has answered both {"access_token": ...} and {"data": [{"access_token": ...}]}.
+        if isinstance(body, dict) and isinstance(body.get("data"), list) and body["data"]:
+            body = body["data"][0]
+        token = body.get("access_token") if isinstance(body, dict) else None
+        if not isinstance(token, str) or not token:
+            raise AmbiguousFailure("code exchange without access_token")
+        return token
+
+    async def exchange_long_lived(self, app_secret: str, short_token: str) -> RefreshedToken:
+        """Short-lived token -> long-lived token (60 days). Server side only: carries the secret."""
+        body = await self._request(
+            "GET",
+            "access_token",
+            short_token,
+            params={
+                "grant_type": "ig_exchange_token",
+                "client_secret": app_secret,
+                "access_token": short_token,
+            },
+            versioned=False,
+            auth_header=False,
+        )
+        new_token = body.get("access_token")
+        expires_in = body.get("expires_in")
+        if not isinstance(new_token, str) or not isinstance(expires_in, int):
+            raise AmbiguousFailure("exchange response without access_token/expires_in")
+        return RefreshedToken(access_token=new_token, expires_in_seconds=expires_in)
 
     async def refresh_token(self, token: str) -> RefreshedToken:
         # This endpoint only takes the token in the query string. It is never logged:

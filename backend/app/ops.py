@@ -17,6 +17,7 @@ class OpsSource(StrEnum):
     RECONCILER = "RECONCILER"
     WEBHOOK = "WEBHOOK"
     SYSTEM = "SYSTEM"
+    PUBLISHER = "PUBLISHER"
 
 
 class OpsLevel(StrEnum):

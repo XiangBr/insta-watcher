@@ -34,6 +34,7 @@ P0 antes do primeiro uso real. P1 antes de publicar o repositório.
 - Segredos gerados pela própria instância (`ENCRYPTION_KEY`, `API_ADMIN_TOKEN`, `WEBHOOK_VERIFY_TOKEN`, `CLICK_HASH_SALT`, `SESSION_SECRET`) são criados pelo `scripts/setup.sh` (`openssl rand -hex`) na própria máquina e ficam no `.env`. Guarde uma cópia no gerenciador de senhas.
 - O `.env` fica na raiz do repositório, com `chmod 600` (o script já aplica), e está no `.gitignore`. Num servidor compartilhado, só o usuário que roda o Docker deve ler essa pasta.
 - O token do Instagram entra pelo painel ou pela CLI com leitura sem eco (`getpass`). Nunca como argumento de linha de comando, porque fica no histórico do shell e na lista de processos.
+- Pelo botão "Conectar com o Instagram" (OAuth), o token nem passa pelo navegador: o Instagram devolve um código de uso único, e a API troca esse código por token usando o segredo do app, que só ela tem. O painel cria um `state` aleatório de 32 bytes num cookie `HttpOnly` (`__Host-` em produção, 10 minutos, uso único) e recusa a volta cujo `state` não bata, o que impede alguém de ligar a conta dele à sua instalação. As duas rotas exigem sessão do painel. O painel só redireciona para `https://www.instagram.com/oauth/authorize`, e a URL de retorno é fixa (`/api/instagram/callback`), com https fora de `localhost`.
 - O hook `.githooks/pre-commit` roda gitleaks e falha fechado: sem gitleaks instalado, não há commit. Ative com `git config core.hooksPath .githooks`.
 
 ## 2. Webhook
@@ -44,6 +45,7 @@ P0 antes do primeiro uso real. P1 antes de publicar o repositório.
 - Assinatura não impede replay. A proteção contra replay é a idempotência (`UNIQUE(campaign_id, source_id)` e `postback_receipt.mid`).
 - Em falha de assinatura, registre só tamanho e presença do cabeçalho. Não grave pedaço do corpo, porque pode ter comentário de terceiros.
 - Rate limit no `/webhook` deve ser folgado. Bloquear a Meta por engano derruba a automação.
+- `/media/*` (imagens da Agenda para a Meta baixar) responde só com o token aleatório de 256 bits do arquivo e só durante a publicação. O nome do arquivo no disco é esse token, gerado pelo servidor: nunca vem de fora. O upload passa pelo painel com sessão; só essa rota aceita corpo de até 9 MB no gateway e 8 MB no BFF, que manda `image/jpeg` para a API em vez de repassar o tipo do navegador.
 
 ## 3. Superfície de admin
 
@@ -101,6 +103,7 @@ Comentário, username e ID de pessoa são dados pessoais. Quem hospeda é o cont
 - Política de privacidade e termos prontos como modelo para o projeto, que cada instância adapta.
 - Minimizar: não guardar o payload bruto além de 7 dias, não guardar IP em claro. IP com hash e sal continua sendo dado pseudonimizado, não anônimo.
 - Backups e exportações seguem a mesma retenção.
+- Imagens da Agenda podem mostrar pessoas. Saem do disco 7 dias depois de publicadas (as que nunca entraram num post, em 24 h), e o upload perde os metadados (EXIF com GPS, XMP, IPTC) no navegador e de novo na API.
 
 ## 8. Entrada e saída
 

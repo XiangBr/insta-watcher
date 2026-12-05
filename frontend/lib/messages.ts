@@ -35,6 +35,7 @@ export const messages = {
     label: "Principal",
     overview: "Visão geral",
     insights: "Insights",
+    schedule: "Agenda",
     competitors: "Concorrência",
     chat: "Chat",
     campaigns: "Campanhas",
@@ -65,8 +66,8 @@ export const messages = {
     tokenDays: (days: number, confirmed: boolean) =>
       `${days} dias${confirmed ? "" : " (estimado)"}`,
     attention: {
-      noAccount: "Nenhum token guardado. Cole o token em Configurações.",
-      invalid: "O Instagram recusou o token. Cole um novo em Configurações.",
+      noAccount: "Nenhuma conta conectada. Conecte o Instagram em Configurações.",
+      invalid: "O Instagram recusou o token. Conecte de novo em Configurações.",
       paused: "O envio está pausado. Nenhuma DM sai até você retomar.",
       unconfirmed: (n: number) =>
         n === 1
@@ -342,6 +343,119 @@ export const messages = {
     lowConfidence: "O modelo ficou em dúvida nesta classificação.",
     usd: (value: number | null | undefined) =>
       value == null ? "—" : `US$ ${value.toLocaleString("pt-BR", { maximumFractionDigits: 4 })}`,
+  },
+  schedule: {
+    title: "Agenda",
+    newPost: "Novo post",
+    today: "Hoje",
+    previous: "Anterior",
+    next: "Próximo",
+    month: "Mês",
+    week: "Semana",
+    viewLabel: "Visualização",
+    weekdays: ["Dom", "Seg", "Ter", "Qua", "Qui", "Sex", "Sáb"],
+    addOn: (day: string) => `Novo post em ${day}`,
+    more: (n: number) => `+${n} mais`,
+    published: "Publicado fora da agenda",
+    image: "Foto",
+    carousel: (n: number) => `Carrossel · ${n}`,
+    noCaption: "Sem legenda",
+    dragHint: "Arraste um post agendado para outro dia para mudar a data. O horário continua o mesmo.",
+    zone: (zone: string) => `Horários no fuso deste computador (${zone}).`,
+    cannotPublish:
+      "Este painel não tem endereço público (PUBLIC_URL). Os posts ficam na agenda, mas a Meta não consegue baixar as imagens e nada é publicado. Rode o setup com um domínio ou túnel.",
+    moved: "Post movido.",
+    movePast: "Não dá para mover para um horário que já passou.",
+    created: "Post agendado.",
+    saved: "Post salvo.",
+    deleted: "Post tirado da agenda.",
+    queued: "Publicando agora. A agenda atualiza sozinha.",
+    verifiedFound: "Achamos o post no perfil. Ficou marcado como publicado.",
+    verifiedMissing:
+      "O post não apareceu entre os últimos do perfil. Se tiver certeza de que não saiu, use Publicar mesmo assim.",
+    editor: {
+      newTitle: "Novo post",
+      editTitle: "Editar post",
+      viewTitle: "Post",
+      media: "Imagens",
+      mediaHint:
+        "Uma imagem vira foto; de 2 a 10 viram carrossel, na ordem abaixo. Fotos fora de 4:5 a 1,91:1 são cortadas no centro.",
+      add: "Adicionar imagens",
+      preparing: (n: number) => (n === 1 ? "Preparando 1 imagem…" : `Preparando ${n} imagens…`),
+      cropped: "Cortada para caber no Instagram",
+      moveLeft: "Mover para a esquerda",
+      moveRight: "Mover para a direita",
+      remove: "Tirar imagem",
+      caption: "Legenda",
+      captionCount: (chars: number, max: number, tags: number, mentions: number) =>
+        `${chars}/${max} caracteres · ${tags}/30 hashtags · ${mentions}/20 menções`,
+      date: "Data",
+      time: "Hora",
+      schedule: "Agendar",
+      save: "Salvar",
+      publishNow: "Publicar agora",
+      publishAnyway: "Publicar mesmo assim",
+      verify: "Conferir no perfil",
+      verifying: "Conferindo…",
+      removePost: "Tirar da agenda",
+      open: "Ver no Instagram",
+      readOnlyPublished:
+        "Publicado. A API do Instagram não edita nem apaga post publicado: para mudar, use o app.",
+      readOnlyPublishing: "Publicando agora. Espere terminar para mexer.",
+      attempts: (n: number) => (n === 1 ? "1 tentativa" : `${n} tentativas`),
+      preview: "Prévia",
+      yourAccount: "seu_perfil",
+      confirmDeleteTitle: "Tirar o post da agenda?",
+      confirmDelete: "O post e as imagens saem do painel. Isso não mexe no Instagram.",
+      confirmDeletePublished:
+        "O post sai da agenda, mas continua no Instagram: a API não apaga post publicado.",
+      confirmPublishTitle: "Publicar agora?",
+      confirmPublish: "O post vai para o perfil em alguns segundos.",
+      confirmDuplicateTitle: "Publicar mesmo assim?",
+      confirmDuplicate:
+        "Não deu para confirmar se a primeira tentativa saiu. Se tiver saído, o perfil fica com o post duplicado. Confira no perfil antes.",
+    },
+    problems: {
+      noMedia: "Adicione pelo menos uma imagem.",
+      tooMany: "Um carrossel tem no máximo 10 imagens.",
+      captionLong: "A legenda passa de 2.200 caracteres.",
+      hashtags: "O Instagram aceita até 30 hashtags.",
+      mentions: "O Instagram aceita até 20 menções.",
+      noDate: "Escolha a data e a hora.",
+      past: "Essa data já passou. Escolha outra ou use Publicar agora.",
+    },
+    status: {
+      SCHEDULED: "Agendado",
+      PUBLISHING: "Publicando",
+      PUBLISHED: "Publicado",
+      FAILED: "Falhou",
+      MISSED: "Perdeu o horário",
+      UNCONFIRMED: "Sem confirmação",
+    } as Record<string, string>,
+    errors: {
+      publicUrl:
+        "O painel não tem endereço público (PUBLIC_URL), então a Meta não consegue baixar a imagem.",
+      noAccount: "Nenhuma conta do Instagram conectada e ativa. Conecte em Configurações.",
+      tokenRefused: "A Meta recusou o token. Conecte o Instagram de novo em Configurações.",
+      quota: "A Meta limita os posts por 24 h e o limite foi atingido. O painel tenta de novo em 1 h.",
+      missed: "O horário passou com o painel desligado. Escolha um novo horário ou publique agora.",
+      unconfirmed: "Não deu para confirmar se o post saiu. Confira no perfil antes de publicar de novo.",
+      processing: "A Meta ainda está processando a imagem. O painel tenta de novo em instantes.",
+      permission:
+        "O token não tem a permissão de publicar. Conecte o Instagram de novo em Configurações.",
+      tooBig: "A imagem passa de 8 MB.",
+      ratio: "A proporção da imagem tem que ficar entre 4:5 (vertical) e 1,91:1 (horizontal).",
+      narrow: "A imagem precisa ter pelo menos 320 px de largura.",
+      unreadable: "Não deu para ler essa imagem. Tente outra.",
+      busy: "O post está sendo publicado agora. Espere terminar.",
+      maybeOut: "O post pode já estar no perfil. Confira antes.",
+    },
+    prep: {
+      unreadable: (name: string) => `Não deu para abrir "${name}". Use JPG, PNG, WebP ou HEIC.`,
+      tooSmall: (name: string) => `"${name}" é pequena demais (mínimo 320 px de largura).`,
+      noCanvas: "O navegador não deixou preparar a imagem.",
+      tooHeavy: (name: string) => `"${name}" continua acima de 8 MB depois de comprimida.`,
+    },
   },
   insights: {
     title: "Insights",
@@ -781,12 +895,41 @@ export const messages = {
     title: "Configurações",
     account: {
       title: "Conta do Instagram",
-      none: "Nenhuma conta conectada. Cole um token para começar.",
+      none: "Nenhuma conta conectada. Conecte o Instagram abaixo para começar.",
       connected: (username: string) => `Conectada como @${username}.`,
       invalid: "O Instagram recusou o token guardado.",
     },
+    connect: {
+      title: "Conectar o Instagram",
+      body: "Entre com a sua conta profissional do Instagram e autorize o app. O token é gerado, guardado criptografado e renovado sozinho, e os webhooks já ficam inscritos.",
+      bodyAgain:
+        "Para trocar o token (permissão nova, token recusado), conecte de novo com a mesma conta.",
+      action: "Conectar com o Instagram",
+      again: "Conectar de novo",
+      redirectHint:
+        "Antes do primeiro login, cadastre esta URL no app da Meta, em “Business login settings” › “OAuth redirect URIs”:",
+      copy: "Copiar",
+      copied: "Copiada",
+      unavailable:
+        "O login pelo Instagram está desligado: falta o INSTAGRAM_APP_ID no .env. Rode ./scripts/setup.sh de novo, ou cole o token abaixo.",
+      result: {
+        connected: "Instagram conectado. Token guardado e webhooks inscritos.",
+        connected_unsubscribed:
+          "Instagram conectado e token guardado, mas a inscrição dos webhooks falhou. Use “Inscrever webhooks” abaixo.",
+        denied: "A autorização foi cancelada no Instagram. Nada mudou.",
+        expired: "O login expirou ou começou em outra aba. Tente de novo.",
+        not_configured: "Falta o INSTAGRAM_APP_ID no .env. Rode ./scripts/setup.sh de novo.",
+        different_account:
+          "Esta instalação já atende outra conta. Cada instalação serve uma conta só.",
+        refused:
+          "A Meta recusou o login. Confira se a URL de retorno está cadastrada no app e se a conta é testadora enquanto o app está em desenvolvimento (docs/meta-setup.md).",
+        unavailable: "Não deu para falar com a API agora. Tente de novo em instantes.",
+      },
+    },
     token: {
-      title: "Token",
+      title: "Colar um token",
+      fallback: "Se preferir, gere o token no painel da Meta e cole aqui.",
+      only: "Gere o token no painel da Meta e cole aqui.",
       validity: (days: number | null, confirmed: boolean) => {
         if (days === null) return "Validade desconhecida.";
         const base = days <= 0 ? "Vence hoje." : `Vence em ${days} dias.`;

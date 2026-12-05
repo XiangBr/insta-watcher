@@ -1,7 +1,7 @@
 """Request and response bodies of the admin API. The dashboard's types are generated from these."""
 
 from datetime import datetime
-from typing import Any
+from typing import Annotated, Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, SecretStr
 
@@ -58,6 +58,42 @@ class AccountOut(BaseModel):
 
 class TokenIn(BaseModel):
     token: SecretStr = Field(min_length=10, max_length=2048)
+
+
+# Where Instagram sends the browser back. It must be registered, exactly, in the Meta app
+# ("Business login settings" > "OAuth redirect URIs"). http only for localhost (Meta may still
+# refuse it there).
+OAUTH_CALLBACK_PATH = "/api/instagram/callback"
+RedirectUri = Annotated[
+    str,
+    Field(
+        max_length=300,
+        pattern=r"^(https://[^\s/?#@]+|http://(localhost|127\.0\.0\.1)(:\d+)?)/api/instagram/callback$",
+    ),
+]
+
+
+class OAuthInfoOut(BaseModel):
+    """Whether the Instagram Login button can be offered, and what it asks for."""
+
+    available: bool
+    callback_path: str
+    scopes: list[str]
+
+
+class OAuthStartIn(BaseModel):
+    redirect_uri: RedirectUri
+    # Opaque, random, made and kept by the dashboard (cookie) to tie the callback to this login.
+    state: str = Field(min_length=16, max_length=128, pattern=r"^[A-Za-z0-9_-]+$")
+
+
+class OAuthStartOut(BaseModel):
+    authorize_url: str
+
+
+class OAuthExchangeIn(BaseModel):
+    redirect_uri: RedirectUri
+    code: SecretStr = Field(min_length=10, max_length=2048)
 
 
 class PostOut(BaseModel):
@@ -624,3 +660,75 @@ class AiTestOut(BaseModel):
     sent_text: str = Field(description="what would go out: the reply, or the handoff message")
     model: str
     cost_usd: float | None
+
+
+# ---- scheduled posts ---------------------------------------------------------------------
+
+
+class MediaOut(BaseModel):
+    id: int
+    width: int
+    height: int
+    size_bytes: int
+
+
+class PostIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    kind: Literal["IMAGE", "CAROUSEL"]
+    caption: str = Field(default="", max_length=2200)
+    scheduled_at: datetime
+    media_ids: list[int] = Field(min_length=1, max_length=10)
+
+
+class PostPatch(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    kind: Literal["IMAGE", "CAROUSEL"] | None = None
+    caption: str | None = Field(default=None, max_length=2200)
+    scheduled_at: datetime | None = None
+    media_ids: list[int] | None = Field(default=None, min_length=1, max_length=10)
+
+
+class PublishNowIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    # Required for an UNCONFIRMED post: it may already be on the profile.
+    accept_duplicate_risk: bool = False
+
+
+class ScheduledPostOut(BaseModel):
+    id: int
+    kind: str
+    caption: str
+    scheduled_at: datetime
+    status: str
+    error: str | None
+    attempts: int
+    permalink: str | None
+    published_at: datetime | None
+    media: list[MediaOut]
+    editable: bool
+
+
+class PublishedOut(BaseModel):
+    """A post already on the profile that was not scheduled here (from the insights copy)."""
+
+    media_id: str
+    posted_at: datetime
+    media_type: str
+    caption: str | None
+    permalink: str | None
+    thumbnail_url: str | None
+
+
+class CalendarOut(BaseModel):
+    posts: list[ScheduledPostOut]
+    published: list[PublishedOut]
+    # PUBLIC_URL set: Meta can download the media. Without it nothing gets published.
+    can_publish: bool
+
+
+class VerifyOut(BaseModel):
+    found: bool
+    post: ScheduledPostOut
