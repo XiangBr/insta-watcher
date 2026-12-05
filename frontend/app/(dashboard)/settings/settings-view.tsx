@@ -1,11 +1,12 @@
 "use client";
 
-import { useState, type FormEvent, type ReactNode } from "react";
+import { useEffect, useState, type FormEvent, type ReactNode } from "react";
 import useSWR from "swr";
-import { Button, Card, Field, Notice, PageHeader, inputClass } from "@/components/ui";
+import { Button, Card, Field, Notice, PageHeader, buttonClass, inputClass } from "@/components/ui";
 import { ApiCallError } from "@/lib/api-error";
 import { browserApi, unwrap } from "@/lib/api.client";
 import { relativeTime } from "@/lib/format";
+import type { ConnectResult } from "@/lib/instagram-login";
 import { messages } from "@/lib/messages";
 
 const t = messages.settings;
@@ -25,14 +26,40 @@ function Section({ title, children }: { title: string; children: ReactNode }) {
   );
 }
 
-export function SettingsView() {
+const FAILED: ReadonlySet<ConnectResult> = new Set([
+  "denied",
+  "expired",
+  "not_configured",
+  "different_account",
+  "refused",
+  "unavailable",
+]);
+
+export function SettingsView({
+  connectResult,
+  redirectUri,
+}: {
+  connectResult: ConnectResult | null;
+  redirectUri: string | null;
+}) {
   const account = useSWR("account", () => unwrap(browserApi.GET("/api/v1/account")), {
     refreshInterval: 10_000,
   });
   const status = useSWR("status", () => unwrap(browserApi.GET("/api/v1/status")), {
     refreshInterval: 10_000,
   });
-  const [flash, setFlash] = useState<Flash>(null);
+  const oauth = useSWR("oauth", () => unwrap(browserApi.GET("/api/v1/account/oauth")));
+  const [flash, setFlash] = useState<Flash>(
+    connectResult
+      ? { kind: FAILED.has(connectResult) ? "error" : "ok", text: t.connect.result[connectResult] }
+      : null,
+  );
+  const [copied, setCopied] = useState(false);
+
+  // The outcome of the Instagram login arrives once in the URL; drop it so a reload is quiet.
+  useEffect(() => {
+    if (connectResult) window.history.replaceState(null, "", "/settings");
+  }, [connectResult]);
   const [busy, setBusy] = useState<string | null>(null);
   const [token, setToken] = useState("");
 
@@ -105,12 +132,45 @@ export function SettingsView() {
           )}
         </Section>
 
-        <Section title={t.token.title}>
+        <Section title={t.connect.title}>
           {live ? (
             <p className="text-muted">
               {t.token.validity(live.token_days_left ?? null, live.token_expiry_confirmed)}
             </p>
           ) : null}
+          {oauth.data?.available ? (
+            <>
+              <p>{acc ? t.connect.bodyAgain : t.connect.body}</p>
+              <a href="/api/instagram/connect" className={buttonClass("primary")}>
+                {acc ? t.connect.again : t.connect.action}
+              </a>
+              {redirectUri ? (
+                <div className="space-y-2 text-sm text-muted">
+                  <p>{t.connect.redirectHint}</p>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <code className="break-all rounded bg-surface-2 px-2 py-1 text-fg">
+                      {redirectUri}
+                    </code>
+                    <Button
+                      variant="ghost"
+                      onClick={async () => {
+                        await navigator.clipboard.writeText(redirectUri);
+                        setCopied(true);
+                      }}
+                    >
+                      {copied ? t.connect.copied : t.connect.copy}
+                    </Button>
+                  </div>
+                </div>
+              ) : null}
+            </>
+          ) : oauth.data ? (
+            <p className="text-muted">{t.connect.unavailable}</p>
+          ) : null}
+        </Section>
+
+        <Section title={t.token.title}>
+          <p className="text-muted">{oauth.data?.available ? t.token.fallback : t.token.only}</p>
           <form onSubmit={saveToken} className="space-y-3">
             <Field label={t.token.label} hint={t.token.hint}>
               {(p) => (

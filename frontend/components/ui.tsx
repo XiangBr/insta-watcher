@@ -13,7 +13,7 @@ const variants = {
   ghost: "text-muted hover:bg-surface-2 hover:text-fg",
 } as const;
 export type ButtonVariant = keyof typeof variants;
-const buttonClass = (variant: ButtonVariant, extra = "") =>
+export const buttonClass = (variant: ButtonVariant, extra = "") =>
   `${buttonBase} ${variants[variant]} ${extra}`;
 
 export function Button({

@@ -27,6 +27,18 @@ MAX_ATTEMPTS = 1 + len(RETRY_BACKOFF)
 TOKEN_MIN_AGE_FOR_REFRESH = timedelta(hours=24)
 TOKEN_LIFETIME_ASSUMED = timedelta(days=60)
 
+# Content publishing (Instagram API with Instagram Login, content-publishing guide).
+CAPTION_MAX_CHARS = 2200
+CAPTION_MAX_HASHTAGS = 30
+CAPTION_MAX_MENTIONS = 20
+CAROUSEL_MAX_ITEMS = 10
+IMAGE_MAX_BYTES = 8 * 1024 * 1024  # JPEG only
+IMAGE_MIN_WIDTH = 320
+IMAGE_MAX_WIDTH = 1440
+# Feed images: from 4:5 (portrait) to 1.91:1 (landscape).
+IMAGE_MIN_RATIO = 4 / 5
+IMAGE_MAX_RATIO = 1.91
+
 # Quick replies: the tappable options under a message. Text only, they vanish after a tap.
 QUICK_REPLY_MAX = 13
 QUICK_REPLY_TITLE_MAX_CHARS = 20

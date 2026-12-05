@@ -5,6 +5,7 @@ import { usePathname } from "next/navigation";
 import {
   ActivityIcon,
   BoltIcon,
+  CalendarIcon,
   ChartIcon,
   ChatIcon,
   HomeIcon,
@@ -17,6 +18,7 @@ import { messages } from "@/lib/messages";
 const items = [
   { href: "/", label: messages.nav.overview, icon: HomeIcon },
   { href: "/insights", label: messages.nav.insights, icon: ChartIcon },
+  { href: "/schedule", label: messages.nav.schedule, icon: CalendarIcon },
   { href: "/competitors", label: messages.nav.competitors, icon: TargetIcon },
   { href: "/chat", label: messages.nav.chat, icon: ChatIcon },
   { href: "/campaigns", label: messages.nav.campaigns, icon: BoltIcon },

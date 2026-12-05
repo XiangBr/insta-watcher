@@ -22,10 +22,12 @@ from app.maintenance import run_maintenance
 from app.matching import KeywordMatcher
 from app.meta.client import MetaClient
 from app.openrouter import OpenRouterClient
+from app.publisher import Publisher
+from app.publisher import recover_stale as recover_publishing
 from app.queue import recover_stale
 from app.ratelimit import RateLimiter
 from app.reconciler import reconcile
-from app.routers import admin, chat, competitors, insights, legal, public
+from app.routers import admin, chat, competitors, insights, legal, posts, public
 from app.worker import Worker
 
 
@@ -50,6 +52,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         app.state.worker_wake = worker_wake
         chat_wake = asyncio.Event()
         app.state.chat_wake = chat_wake
+        publisher_wake = asyncio.Event()
+        app.state.publisher_wake = publisher_wake
         # The admin API can trigger a sweep; it must never overlap with the loop's.
         reconcile_lock = asyncio.Lock()
         app.state.reconcile_lock = reconcile_lock
@@ -80,6 +84,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             # One process: every RUNNING job left over from the last run is stale.
             await recover_stale(session_factory, at_boot=True)
             await recover_chat_outbox(session_factory, at_boot=True)
+            await recover_publishing(session_factory, at_boot=True)
             matcher = KeywordMatcher()
             worker = Worker(session_factory, settings, meta, limiter)
 
@@ -124,6 +129,20 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             loops.start(
                 "chat",
                 run_periodic("chat", settings.chat_interval_seconds, chat_step, wake=chat_wake),
+            )
+            publisher = Publisher(session_factory, settings, meta)
+
+            async def publisher_step() -> None:
+                await publisher.run_once()
+
+            loops.start(
+                "publisher",
+                run_periodic(
+                    "publisher",
+                    settings.publisher_interval_seconds,
+                    publisher_step,
+                    wake=publisher_wake,
+                ),
             )
             loops.start(
                 "reconciler",
@@ -189,4 +208,5 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(insights.router)
     app.include_router(competitors.router)
     app.include_router(chat.router)
+    app.include_router(posts.router)
     return app

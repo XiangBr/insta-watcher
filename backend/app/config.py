@@ -76,6 +76,10 @@ ContactEmail = Annotated[
 
 
 ApiKey = Annotated[SecretStr | None, BeforeValidator(_empty_is_unset), AfterValidator(_api_key)]
+# The Instagram app ID (not the Meta app ID): a public number, shown next to the Instagram app
+# secret. With it, the dashboard connects the account by Instagram Login instead of a pasted token.
+_AppIdDigits = Annotated[str, Field(pattern=r"^\d{5,25}$")]
+InstagramAppId = Annotated[_AppIdDigits | None, BeforeValidator(_empty_is_unset)]
 
 
 class Settings(BaseSettings):
@@ -151,8 +155,19 @@ class Settings(BaseSettings):
     chat_interval_seconds: float = Field(default=2.0, gt=0)
     chat_ai_model: str = Field(default="anthropic/claude-haiku-5.5", min_length=3, max_length=128)
 
-    # Public HTTPS address of this instance (https://insta.example.com). Only used by
-    # `cli doctor`, to print and check the URLs to paste in the Meta app. Optional.
+    # Optional. Turns on the "Connect with Instagram" button (Instagram Login, OAuth).
+    instagram_app_id: InstagramAppId = None
+
+    # Scheduled posts. Uploaded media lives here (the data volume in Docker).
+    media_dir: str = Field(default="/data/media", min_length=1)
+    publisher_interval_seconds: float = Field(default=20.0, gt=0)
+    # A post whose time passed by more than this while the instance was down waits for the
+    # owner (MISSED) instead of going out hours late.
+    schedule_grace_minutes: int = Field(default=60, ge=5, le=24 * 60)
+
+    # Public HTTPS address of this instance (https://insta.example.com). Used by `cli doctor`
+    # to print and check the URLs for the Meta app, and by scheduled posts: Meta downloads the
+    # media from PUBLIC_URL/media/... Without it, posts cannot be published.
     public_url: Annotated[PublicUrl | None, BeforeValidator(_empty_is_unset)] = None
 
     # Public contact on the privacy, terms and data-deletion pages Meta requires to go Live.

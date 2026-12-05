@@ -42,6 +42,15 @@ Painel de desempenho do perfil, lido do cache do sincronizador (nunca chama a Me
 
 Engajamento é interações por conta alcançada, por post, sempre como mediana. Sem a permissão de insights, cai para interações por seguidor. As regras estão em `lib/insights.ts`, com testes. Os gráficos são SVG e CSS próprios (`components/charts.tsx`) e só desenham no navegador, porque a CSP não permite estilo inline no HTML do servidor.
 
+### Agenda (`/schedule`)
+
+Calendário de posts, em mês ou semana, no fuso do navegador. Cada dia mostra os posts agendados (com a cor do estado) e os que saíram fora da agenda, lidos do cache de insights. O **+** de cada dia abre um post novo nessa data; arrastar um post agendado para outro dia muda a data e mantém o horário.
+
+- **Editor**: imagens (uma vira foto; de 2 a 10 viram carrossel, na ordem escolhida, com setas para reordenar), legenda com contagem de caracteres, hashtags e menções, data e hora, e uma prévia no estilo do feed. O navegador converte qualquer imagem para JPEG, corta no centro o que estiver fora de 4:5 a 1,91:1, limita a 1440 px de largura e tira os metadados (EXIF com GPS) antes de enviar.
+- **Ações**: Agendar ou Salvar, Publicar agora (com confirmação), Tirar da agenda. Post publicado é só leitura, com link para o Instagram: a API não edita nem apaga post publicado.
+- **Estados**: Agendado, Publicando, Publicado, Falhou, Perdeu o horário (o painel estava desligado; escolha outro horário) e Sem confirmação (a Meta não respondeu com clareza). Este último tem **Conferir no perfil**, que procura o post entre os últimos do perfil, e **Publicar mesmo assim**, que avisa do risco de post duplicado.
+- Sem `PUBLIC_URL`, a página avisa que nada será publicado.
+
 ### Concorrência (`/competitors`)
 
 Compara a conta com perfis públicos parecidos (`docs/architecture.md`, seção Concorrência). Avisa quando falta `APIFY_TOKEN` ou `OPENROUTER_API_KEY`. Enquanto o Apify coleta ou há posts esperando classificação, a página se atualiza a cada 10 s.

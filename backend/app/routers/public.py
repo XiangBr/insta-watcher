@@ -1,17 +1,20 @@
 """Public routes: Meta webhook and health. No user authentication here."""
 
+import asyncio
 import json
 import logging
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response
 from fastapi.responses import JSONResponse, PlainTextResponse
-from sqlalchemy import text
+from sqlalchemy import select, text
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.config import Settings
+from app.db import utcnow
+from app.media import media_path
 from app.meta.signature import tokens_equal, verify_signature
-from app.models import WebhookEvent
+from app.models import MediaAsset, WebhookEvent
 
 logger = logging.getLogger(__name__)
 router = APIRouter()
@@ -97,6 +100,26 @@ async def webhook_receive(
     if wake is not None:
         wake.set()
     return JSONResponse({"status": "ok"})
+
+
+@router.get("/media/{name}", include_in_schema=False)
+async def public_media(
+    name: str, settings: SettingsDep, session_factory: SessionFactoryDep
+) -> Response:
+    """Where Meta downloads a scheduled post's image. Only while that post is being published
+    (public_until), and only by its unguessable token; 404 for everything else."""
+    token, dot, ext = name.rpartition(".")
+    if not dot or ext != "jpg" or not token or len(token) > 64:
+        raise HTTPException(status_code=404)
+    async with session_factory() as session:
+        asset = await session.scalar(select(MediaAsset).where(MediaAsset.public_token == token))
+    if asset is None or asset.public_until is None or asset.public_until <= utcnow():
+        raise HTTPException(status_code=404)
+    try:
+        data = await asyncio.to_thread(media_path(settings, token).read_bytes)
+    except FileNotFoundError:
+        raise HTTPException(status_code=404) from None
+    return Response(data, media_type="image/jpeg", headers={"Cache-Control": "no-store"})
 
 
 @router.get("/health", include_in_schema=False)

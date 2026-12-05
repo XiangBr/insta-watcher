@@ -79,6 +79,35 @@ Abas Conversas, Fluxos e I.A. em `/chat` (`docs/architecture.md`, seção Chat).
 - se o eco de uma mensagem enviada pela API chega com o mesmo `mid` que o envio devolveu (é o que separa resposta manual de automática);
 - o slug de `CHAT_AI_MODEL` no OpenRouter e o custo por resposta.
 
+## Conectar pelo botão (feito em 2026-12-05)
+
+Botão "Conectar com o Instagram" em Configurações: OAuth do Instagram Login, troca do código por token de 60 dias e inscrição da conta no webhook, sem colar token (`docs/meta-setup.md`, passo 5). Colar o token continua como alternativa. Falta confirmar com a conta real: o login completo com a URL de retorno cadastrada, a escolha entre Instagram e Facebook na tela da Meta e o refresh do token obtido assim.
+
+## Agenda de posts (fase 1 feita em 2026-12-05)
+
+Página `/schedule` com calendário, editor e publicação por loop próprio (`docs/architecture.md`, seção Agenda). Foto e carrossel de fotos. Falta confirmar com a conta real:
+
+- token com `instagram_business_content_publish` pelo botão de login, e se a cota devolvida por `content_publishing_limit` é 100 ou 50 (a documentação diz os dois);
+- se a Meta baixa a imagem pelo túnel rápido do Cloudflare e pelo Caddy sem problema de cabeçalho;
+- o formato do `timestamp` de `me/media` usado no "Conferir no perfil".
+
+### Próximo: Reels e stories (fase 2, não começada)
+
+Hoje a Agenda só aceita imagem: o editor só abre imagem e a API recusa outro `kind`. Para vídeo:
+
+- **Upload grande.** O limite atual é 8 MB e o BFF lê o corpo inteiro na memória (`arrayBuffer`). Vídeo pede repasse em fluxo, limite maior no Caddy (`@upload`) e no BFF, e escrita em disco por partes na API. Com o painel na Vercel o corpo não passa pela função (limite de poucos MB **(verificar)**): precisa de outro caminho, como upload direto para a API com um token curto emitido pelo painel.
+- **Sem conversão no navegador.** O painel confere formato, duração e proporção (9:16 recomendado) com um `<video>` antes de enviar; a API confere o contêiner MP4/MOV sem decodificar. Limites de duração e tamanho da Meta: conferir na documentação antes de cravar **(verificar)**.
+- **Processamento demorado.** `media_type=REELS` (ou `STORIES`) com `video_url`; o contêiner fica `IN_PROGRESS` por minutos. O publisher já devolve o post para a fila com `CONTAINER_WAIT`; para vídeo, esperar até ~30 min com intervalo de 1 min, sem segurar o loop, e manter a janela pública aberta enquanto isso.
+- **Campos de Reels.** Capa (`thumb_offset` ou `cover_url`), `share_to_feed`. Stories não têm legenda.
+- **Prévia** vertical, com o vídeo tocando.
+- **Alternativa a testar:** upload resumível direto para a Meta (`rupload.facebook.com`), que dispensaria `PUBLIC_URL`. A documentação se contradiz sobre valer com Instagram Login; testar com a conta real antes de escolher.
+
+Stories saem junto, porque usam o mesmo envio de imagem e vídeo. Depois disso: vídeo no carrossel, primeiro comentário, marcar pessoas e colaboradores.
+
+### MCP do app (não começado)
+
+Servidor MCP que expõe as ações do painel (agenda, campanhas, insights, chat) para Claude, ChatGPT e outros clientes. Primeira etapa com token próprio, depois OAuth.
+
 ## Fase 4: Publicar
 
 - Checklist de `docs/security.md` completo.

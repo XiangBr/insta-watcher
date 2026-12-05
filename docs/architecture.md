@@ -31,6 +31,20 @@ O sincronizador (`app/insights.py`) só lê da Meta e grava em `insight_*`. A p�
 - O botão do painel e o loop dividem um lock, então nunca rodam juntos.
 - Os dias usam um deslocamento fixo de UTC (`INSIGHTS_UTC_OFFSET_MINUTES`, padrão -180, Brasília), porque a imagem não tem base de fusos garantida e o Brasil não tem horário de verão. `online_followers` vem em horário do Pacífico segundo a Meta **(verificar)** e é convertido.
 
+## Agenda
+
+A API do Instagram não agenda: publicar é criar um contêiner (a Meta baixa a mídia de uma URL pública) e depois chamar `media_publish`. O loop `publisher` (`app/publisher.py`, a cada `PUBLISHER_INTERVAL_SECONDS` e acordado pelas rotas) faz isso quando chega `scheduled_at`, um post por vez:
+
+1. Confere a cota (`content_publishing_limit`; carrossel conta como um). Cheia: tenta de novo em 1 h.
+2. Abre a janela pública das imagens (`media_asset.public_until`, 1 h) e cria o contêiner (no carrossel, um por imagem e depois o do carrossel). Contêiner não aparece no perfil, então criar de novo é seguro; falha de rede aqui volta para a fila (2 min, até 5 tentativas).
+3. Espera o contêiner ficar `FINISHED`. `ERROR` ou `EXPIRED` viram `FAILED` com o motivo da Meta.
+4. Grava `publish_started_at` **antes** de chamar `media_publish`. Resposta ambígua (timeout, 5xx, 2xx sem id) vira `UNCONFIRMED` e nunca é repetida sozinha: post duplicado no perfil é pior que post atrasado. Um processo que morre depois desse ponto deixa o post `UNCONFIRMED` na volta (`recover_stale`).
+5. Publicado: guarda o id e o permalink, fecha a janela pública.
+
+Post nunca tentado cujo horário passou há mais de `SCHEDULE_GRACE_MINUTES` (o painel estava desligado) vira `MISSED` e espera alguém escolher outro horário, em vez de sair horas depois. A manutenção apaga uploads que nunca entraram num post (24 h) e as imagens de posts publicados há 7 dias.
+
+Publicar pede `instagram_business_content_publish` e `PUBLIC_URL`. Fase 1: foto e carrossel de fotos. Reels, stories e vídeo no carrossel ficam para depois (vídeo pede upload em partes e espera de processamento).
+
 ## Concorrência (opcional)
 
 Compara a conta com perfis públicos parecidos. Três peças, cada uma paga pela chave do dono:

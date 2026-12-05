@@ -15,12 +15,19 @@
 {$SITE_ADDRESS::80} {
 	encode zstd gzip
 
-	# Meta webhooks are small; nothing in the dashboard uploads files.
-	request_body {
+	# Meta webhooks are small. The only upload is a scheduled post's image (JPEG, 8 MB at
+	# most), through the dashboard.
+	@upload path /api/bff/api/v1/schedule/media
+	request_body @upload {
+		max_size 9MB
+	}
+	@not_upload not path /api/bff/api/v1/schedule/media
+	request_body @not_upload {
 		max_size 1MB
 	}
 
-	@public path /webhook /health /privacy /terms /data-deletion
+	# /media/*: where Meta downloads a scheduled post's image, only while it is published.
+	@public path /webhook /health /privacy /terms /data-deletion /media/*
 	handle @public {
 		reverse_proxy api:8000
 	}

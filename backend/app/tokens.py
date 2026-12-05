@@ -76,8 +76,12 @@ async def set_account_token(
     meta: MetaClient,
     token: str,
     now: datetime | None = None,
+    expires_in_seconds: int | None = None,
 ) -> AccountInfo:
-    """Validate the token against /me and store it encrypted. Raises MetaError if invalid."""
+    """Validate the token against /me and store it encrypted. Raises MetaError if invalid.
+
+    expires_in_seconds comes from a token exchange (Instagram Login); a pasted token has an
+    unknown lifetime until its first refresh."""
     now = now or utcnow()
     me = await meta.me(token)
     ig_user_id = str(me.get("user_id") or "")
@@ -97,9 +101,13 @@ async def set_account_token(
         account.username = username
         account.token_encrypted = blob
         account.token_set_at = now
-        # Real lifetime is learned on the first refresh (allowed once the token is 24 h old).
-        account.token_expires_at = now + TOKEN_LIFETIME_ASSUMED
-        account.token_expiry_confirmed = False
+        if expires_in_seconds:
+            account.token_expires_at = now + timedelta(seconds=expires_in_seconds)
+            account.token_expiry_confirmed = True
+        else:
+            # Real lifetime is learned on the first refresh (allowed once the token is 24 h old).
+            account.token_expires_at = now + TOKEN_LIFETIME_ASSUMED
+            account.token_expiry_confirmed = False
         account.token_refreshed_at = None
         account.token_refresh_attempted_at = None
         account.status = AccountStatus.ACTIVE
